@@ -20,6 +20,20 @@ public class ProductController {
         return productService.search(search, pageable);
     }
 
+    /** Called only by the sales service (role SERVICE) when a sale is created. */
+    @PostMapping("/stock/deduct")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deductStock(@Valid @RequestBody StockAdjustmentRequest request) {
+        productService.deductStock(request);
+    }
+
+    /** Called only by the sales service (role SERVICE) when a sale is cancelled. */
+    @PostMapping("/stock/restore")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void restoreStock(@Valid @RequestBody StockAdjustmentRequest request) {
+        productService.restoreStock(request);
+    }
+
     @GetMapping("/{id}")
     public ProductResponse getById(@PathVariable Long id) {
         return productService.getById(id);

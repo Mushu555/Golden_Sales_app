@@ -3,6 +3,7 @@ package com.goldensales.sales.payment;
 
 import com.goldensales.sales.sale.Sale;
 import com.goldensales.sales.sale.SaleRepository;
+import com.goldensales.sales.support.JwtClaims;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -11,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
+import java.util.List;
 
 @Service
 public class RefundService {
@@ -35,7 +36,7 @@ public class RefundService {
             RecordRefundRequest request,
             Jwt jwt) {
 
-        requireAdmin(jwt);
+        JwtClaims.requireAdmin(jwt, "Only admins can record refunds");
 
         Payment payment = paymentRepository.findByIdForUpdate(paymentId)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -45,20 +46,13 @@ public class RefundService {
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Sale not found"));
 
-        if (!"COMPLETED".equals(sale.getStatus())) {
+        if (!Sale.COMPLETED.equals(sale.getStatus())) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Refunds can only be recorded against completed sales");
         }
 
-        BigDecimal amount;
-        try {
-            amount = request.amount().setScale(2, RoundingMode.UNNECESSARY);
-        } catch (ArithmeticException ex) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Refund amount must have at most two decimal places");
-        }
+        BigDecimal amount = PaymentService.toMoney(request.amount(), "Refund amount");
 
         BigDecimal alreadyRefunded =
                 refundRepository.getTotalRefundedForPayment(paymentId);
@@ -78,61 +72,38 @@ public class RefundService {
                     "Refund exceeds the refundable balance of " + refundable);
         }
 
-        Long refundedBy = getUserId(jwt);
+        Long refundedBy = JwtClaims.userId(jwt);
 
         Refund refund = new Refund(
                 payment.getId(),
                 payment.getSaleId(),
                 payment.getCustomerId(),
                 amount,
-                request.reference(),
+                PaymentService.blankToNull(request.reference()),
                 refundedBy);
 
         return RefundResponse.from(refundRepository.save(refund));
     }
 
     @Transactional(readOnly = true)
-public java.util.List<RefundResponse> getCustomerRefunds(
-        Long customerId, Jwt jwt) {
+    public List<RefundResponse> getCustomerRefunds(Long customerId, Jwt jwt) {
+        JwtClaims.requireAdmin(jwt, "Only admins can view refunds");
 
-    requireAdmin(jwt);
-
-    return refundRepository
-            .findByCustomerIdOrderByCreatedAtDesc(customerId)
-            .stream()
-            .map(RefundResponse::from)
-            .toList();
-}
-
-    @Transactional(readOnly = true)
-public java.util.List<RefundResponse> getRefundsByPayment(
-        Long paymentId, Jwt jwt) {
-
-    requireAdmin(jwt);
-
-    return refundRepository.findByPaymentIdOrderByCreatedAtDesc(paymentId)
-            .stream()
-            .map(RefundResponse::from)
-            .toList();
-}
-
-    private void requireAdmin(Jwt jwt) {
-        if (!"ADMIN".equals(jwt.getClaimAsString("role"))) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    "Only admins can record refunds");
-        }
+        return refundRepository.findByCustomerIdOrderByCreatedAtDesc(customerId).stream()
+                .map(RefundResponse::from)
+                .toList();
     }
 
-    private Long getUserId(Jwt jwt) {
-        Number userId = jwt.getClaim("userId");
+    @Transactional(readOnly = true)
+    public List<RefundResponse> getRefundsByPayment(Long paymentId, Jwt jwt) {
+        JwtClaims.requireAdmin(jwt, "Only admins can view refunds");
 
-        if (userId == null || userId.longValue() <= 0) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "JWT does not contain a valid user ID");
+        if (!paymentRepository.existsById(paymentId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found");
         }
 
-        return userId.longValue();
+        return refundRepository.findByPaymentIdOrderByCreatedAtDesc(paymentId).stream()
+                .map(RefundResponse::from)
+                .toList();
     }
 }

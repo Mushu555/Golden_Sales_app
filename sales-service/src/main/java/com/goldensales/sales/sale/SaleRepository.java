@@ -1,25 +1,23 @@
-
 package com.goldensales.sales.sale;
 
 import com.goldensales.sales.report.DailySalesProjection;
+import com.goldensales.sales.report.SalesAuditResponse;
 import com.goldensales.sales.report.SalesSummaryProjection;
-
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
-import jakarta.persistence.LockModeType;
-import org.springframework.data.jpa.repository.Lock;
-import org.springframework.data.repository.query.Param;
-import org.springframework.data.jpa.repository.Query;
-public interface SaleRepository extends
-        JpaRepository<Sale, Long>,
-        JpaSpecificationExecutor<Sale> {
+
+public interface SaleRepository extends JpaRepository<Sale, Long>, JpaSpecificationExecutor<Sale> {
 
     Optional<Sale> findBySaleNumber(String saleNumber);
 
@@ -27,15 +25,24 @@ public interface SaleRepository extends
 
     Page<Sale> findByCreatedBy(Long createdBy, Pageable pageable);
 
-    Page<Sale> findByCustomerIdAndCreatedBy(
-            Long customerId, Long createdBy, Pageable pageable);
+    Page<Sale> findByCustomerIdAndCreatedBy(Long customerId, Long createdBy, Pageable pageable);
 
     Optional<Sale> findByIdAndCreatedBy(Long id, Long createdBy);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-@Query("SELECT s FROM Sale s WHERE s.id = :id")
-Optional<Sale> findByIdForUpdate(@Param("id") Long id);
+    @Query("SELECT s FROM Sale s WHERE s.id = :id")
+    Optional<Sale> findByIdForUpdate(@Param("id") Long id);
 
+    @Query("""
+            SELECT COALESCE(SUM(s.totalAmount), 0)
+            FROM Sale s
+            WHERE s.customerId = :customerId
+              AND s.status = 'COMPLETED'
+            """)
+    BigDecimal getCompletedSalesTotalForCustomer(@Param("customerId") Long customerId);
+
+    // The date bounds are never null (the service substitutes wide defaults), because
+    // PostgreSQL cannot infer the type of a null parameter in a native query.
     @Query(value = """
             SELECT
                 COUNT(*) AS "totalSales",
@@ -44,8 +51,8 @@ Optional<Sale> findByIdForUpdate(@Param("id") Long id);
                 COALESCE(SUM(tax_amount), 0) AS "totalTax"
             FROM sales
             WHERE status = 'COMPLETED'
-              AND (:fromDate IS NULL OR created_at >= :fromDate)
-              AND (:toDate IS NULL OR created_at < :toDate)
+              AND created_at >= :fromDate
+              AND created_at < :toDate
               AND (:isAdmin = TRUE OR created_by = :userId)
             """, nativeQuery = true)
     SalesSummaryProjection getSalesSummary(
@@ -54,39 +61,31 @@ Optional<Sale> findByIdForUpdate(@Param("id") Long id);
             @Param("isAdmin") boolean isAdmin,
             @Param("userId") Long userId);
 
-
-
-            @Query("""
-        SELECT new com.goldensales.sales.report.SalesAuditResponse(
-            s.id,
-            s.saleNumber,
-            s.customerId,
-            s.totalAmount,
-            s.status,
-            s.createdBy,
-            s.createdAt
-        )
-        FROM Sale s
-        ORDER BY s.createdAt DESC
-        """)
-Page<SalesAuditResponse> findSalesAudit(Pageable pageable);
-
     @Query(value = """
             SELECT
-                CAST(created_at AT TIME ZONE 'UTC' AS date) AS "date",
+                TO_CHAR(created_at AT TIME ZONE :zone, 'YYYY-MM-DD') AS "day",
                 COUNT(*) AS "totalSales",
                 COALESCE(SUM(total_amount), 0) AS "revenue"
             FROM sales
             WHERE status = 'COMPLETED'
-              AND (:fromDate IS NULL OR created_at >= :fromDate)
-              AND (:toDate IS NULL OR created_at < :toDate)
+              AND created_at >= :fromDate
+              AND created_at < :toDate
               AND (:isAdmin = TRUE OR created_by = :userId)
-            GROUP BY CAST(created_at AT TIME ZONE 'UTC' AS date)
-            ORDER BY CAST(created_at AT TIME ZONE 'UTC' AS date)
+            GROUP BY 1
+            ORDER BY 1
             """, nativeQuery = true)
-    java.util.List<DailySalesProjection> getDailySales(
+    List<DailySalesProjection> getDailySales(
             @Param("fromDate") Instant fromDate,
             @Param("toDate") Instant toDate,
+            @Param("zone") String zone,
             @Param("isAdmin") boolean isAdmin,
             @Param("userId") Long userId);
+
+    @Query(value = """
+            SELECT new com.goldensales.sales.report.SalesAuditResponse(
+                s.id, s.saleNumber, s.customerId, s.totalAmount, s.status, s.createdBy, s.createdAt)
+            FROM Sale s
+            """,
+            countQuery = "SELECT COUNT(s) FROM Sale s")
+    Page<SalesAuditResponse> findSalesAudit(Pageable pageable);
 }

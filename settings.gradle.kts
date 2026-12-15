@@ -17,9 +17,13 @@ dependencyResolutionManagement {
 
 rootProject.name = "Golden-Sales-App"
 
-include(":app")
-include("backend")
-include("customer-service")
-include("auth-service")
-include("sales-service")
+// The Android app needs the Android SDK. On machines without it (servers, CI for the
+// backend), run Gradle with -PbackendOnly to build just the services.
+if (!providers.gradleProperty("backendOnly").isPresent) {
+    include(":app")
+}
+include(":backend")
+include(":customer-service")
+include(":auth-service")
+include(":sales-service")
 

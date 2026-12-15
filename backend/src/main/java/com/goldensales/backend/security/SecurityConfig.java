@@ -40,7 +40,8 @@ public class SecurityConfig {
         converter.setJwtGrantedAuthoritiesConverter(jwt -> {
             String role = jwt.getClaimAsString("role");
 
-            if ("ADMIN".equals(role) || "USER".equals(role)) {
+            // SERVICE tokens are issued by the sales service for stock updates.
+            if ("ADMIN".equals(role) || "USER".equals(role) || "SERVICE".equals(role)) {
                 return List.of(new SimpleGrantedAuthority("ROLE_" + role));
             }
 
@@ -65,6 +66,10 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health", "/actuator/health/**")
                         .permitAll()
+
+                        // Only the sales service, as part of creating or cancelling a sale.
+                        .requestMatchers("/api/products/stock/**")
+                        .hasRole("SERVICE")
 
                         .requestMatchers(HttpMethod.GET, "/api/products", "/api/products/**")
                         .hasAnyRole("USER", "ADMIN")
