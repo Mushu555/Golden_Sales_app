@@ -67,6 +67,6 @@ public class CustomerService {
     }
 
     private String normalizePhone(String phone) {
-        return phone.replaceAll("[\s().-]", "");
+        return phone.replaceAll("[\\s().-]", "");
     }
 }

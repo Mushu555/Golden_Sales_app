@@ -11,6 +11,9 @@ import java.util.List;
 @Table(name = "sales")
 public class Sale {
 
+    public static final String COMPLETED = "COMPLETED";
+    public static final String CANCELLED = "CANCELLED";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -34,7 +37,7 @@ public class Sale {
     private BigDecimal totalAmount;
 
     @Column(nullable = false, length = 20)
-    private String status = "COMPLETED";
+    private String status = COMPLETED;
 
     @Column(name = "created_by", nullable = false)
     private Long createdBy;
@@ -51,6 +54,11 @@ public class Sale {
 
     protected Sale() {}
 
+    /** Starts an empty completed sale; call {@link #applyTotals} after adding items. */
+    public Sale(String saleNumber, Long customerId, Long createdBy) {
+        this(saleNumber, customerId, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, createdBy);
+    }
+
     public Sale(
             String saleNumber,
             Long customerId,
@@ -66,7 +74,14 @@ public class Sale {
         this.taxAmount = taxAmount;
         this.totalAmount = totalAmount;
         this.createdBy = createdBy;
-        this.status = "COMPLETED";
+        this.status = COMPLETED;
+    }
+
+    public void applyTotals(BigDecimal subtotal, BigDecimal discountAmount, BigDecimal taxAmount) {
+        this.subtotal = subtotal;
+        this.discountAmount = discountAmount;
+        this.taxAmount = taxAmount;
+        this.totalAmount = subtotal.subtract(discountAmount).add(taxAmount);
     }
 
     @PrePersist
@@ -80,7 +95,7 @@ public class Sale {
     }
 
     public void cancel() {
-        this.status = "CANCELLED";
+        this.status = CANCELLED;
     }
 
     public Long getId() { return id; }

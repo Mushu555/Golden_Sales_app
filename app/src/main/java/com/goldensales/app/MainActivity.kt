@@ -3,28 +3,26 @@ package com.goldensales.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.ui.graphics.Color
+import androidx.activity.enableEdgeToEdge
+import com.goldensales.app.data.AppContainer
+import com.goldensales.app.ui.GoldenSalesApp
+import com.goldensales.app.ui.theme.GoldenSalesTheme
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
-private val Gold = Color(0xFFC69A36)
-private val DarkGreen = Color(0xFF153C32)
-private val Background = Color(0xFFF7F7F2)
-
+@AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    @Inject
+    lateinit var container: AppContainer
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
 
         setContent {
-            MaterialTheme(
-                colorScheme = lightColorScheme(
-                    primary = DarkGreen,
-                    secondary = Gold,
-                    background = Background,
-                    surface = Color.White
-                )
-            ) {
-                GoldenSalesApp()
+            GoldenSalesTheme {
+                GoldenSalesApp(container)
             }
         }
     }

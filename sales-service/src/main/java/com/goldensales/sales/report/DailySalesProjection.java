@@ -1,11 +1,10 @@
-
 package com.goldensales.sales.report;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 
 public interface DailySalesProjection {
-    LocalDate getDate();
+    /** ISO date (yyyy-MM-dd) in the reporting time zone. */
+    String getDay();
     Long getTotalSales();
     BigDecimal getRevenue();
 }

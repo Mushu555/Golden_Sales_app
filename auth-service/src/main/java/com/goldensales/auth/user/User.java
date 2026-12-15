@@ -27,7 +27,7 @@ public class User {
     private String passwordHash;
 
     @Column(nullable = false, length = 30)
-    private String role = "USER";
+    private String role = Role.USER;
 
     @Column(nullable = false)
     private boolean active = true;
@@ -42,11 +42,23 @@ public class User {
     }
 
     public User(String name, String email, String passwordHash) {
+        this(name, email, passwordHash, Role.USER);
+    }
+
+    public User(String name, String email, String passwordHash, String role) {
         this.name = name;
         this.email = email;
         this.passwordHash = passwordHash;
-        this.role = "USER";
+        this.role = Role.require(role);
         this.active = true;
+    }
+
+    public void changeRole(String role) {
+        this.role = Role.require(role);
+    }
+
+    public void setActive(boolean active) {
+        this.active = active;
     }
 
     @PrePersist
